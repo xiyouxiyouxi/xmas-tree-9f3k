@@ -315,60 +315,82 @@
       swirl: (Math.random() - 0.5) * 1.4,
     });
 
-    const spiralN = small ? 620 : 1200;
-    for (let i = 0; i < spiralN; i++) {
-      const t = (i + Math.random() * 0.6) / spiralN;
-      const strand = i % 3;
-      const r = R * Math.pow(1 - t, 1.05) + 3 + (Math.random() - 0.5) * 14;
-      const th = t * 8.2 * TAU + strand * (TAU / 3) + (Math.random() - 0.5) * 0.22;
-      const y = BASE + t * H + (Math.random() - 0.5) * 10;
-      const roll = Math.random();
-      let spr;
-      if (roll < 0.52) spr = SPR.green1;
-      else if (roll < 0.74) spr = SPR.green2;
-      else if (roll < 0.88) spr = SPR.green3;
-      else if (roll < 0.95) spr = SPR.gold;
-      else spr = SPR.warm;
+    const tiers = small ? 6 : 7;
+    const ringR = (t) => R * Math.pow(1 - t, 0.92) * 0.96 + 4;
+    const ornNames = ['red', 'gold', 'blue', 'pink', 'white', 'orange', 'cyan', 'purple'];
+
+    // 分层灯环：t 为离底高度占比（0 底层 → 1 顶部），每层一圈发光小灯珠
+    for (let i = 0; i < tiers; i++) {
+      const t = (i + 0.5) / tiers;
+      const yy = BASE + H * t;
+      const rad = ringR(t);
+      const n = Math.round((small ? 170 : 300) * (0.42 + 0.58 * (1 - t)));
+      const stride = Math.max(5, Math.round(n / 14));
+      for (let k = 0; k < n; k++) {
+        const th = (k / n) * TAU + (Math.random() - 0.5) * 0.05;
+        const rr = rad * (1 + (Math.random() - 0.5) * 0.03);
+        const y = yy + (Math.random() - 0.5) * 5;
+        const big = k % stride === 0;
+        const roll = Math.random();
+        const smallSpr = roll < 0.45 ? SPR.green3 : roll < 0.8 ? SPR.green1 : SPR.gold;
+        foliage.push(Object.assign(startPos(th), {
+          r: rr, th, y, t,
+          delay: (1 - t) * 0.9 + Math.random() * 0.35,
+          size: big ? 8.5 + Math.random() * 3.6 : 5.4 + Math.random() * 3,
+          spr: big ? SPR[ornNames[(i * 3 + k / stride | 0) % ornNames.length]] : smallSpr,
+          alpha: big ? 1 : 0.72 + Math.random() * 0.28,
+          tw: Math.random() * TAU,
+          tws: 1.2 + Math.random() * 2.6,
+        }));
+      }
+    }
+
+    // 缠绕树身的螺旋灯串
+    const garN = small ? 520 : 960;
+    for (let i = 0; i < garN; i++) {
+      const t = (i + Math.random() * 0.5) / garN;
+      const th = t * 5.2 * TAU + (Math.random() - 0.5) * 0.05;
+      const rr = ringR(t) + 7 + (Math.random() - 0.5) * 4;
+      const y = BASE + H * t + (Math.random() - 0.5) * 5;
       foliage.push(Object.assign(startPos(th), {
-        r, th, y, t,
-        delay: t * 1.0 + Math.random() * 0.5,
-        size: (5.5 + Math.random() * 4.5) * (0.74 + 0.26 * (1 - t)),
-        spr,
-        alpha: 0.65 + Math.random() * 0.35,
+        r: rr, th, y, t,
+        delay: t * 1.0 + Math.random() * 0.4,
+        size: 4.6 + Math.random() * 3,
+        spr: Math.random() < 0.55 ? SPR.gold : SPR.warm,
+        alpha: 0.7 + Math.random() * 0.3,
         tw: Math.random() * TAU,
-        tws: 1 + Math.random() * 2.6,
+        tws: 1.6 + Math.random() * 3,
       }));
     }
 
-    const dustN = small ? 360 : 740;
+    const dustN = small ? 340 : 620;
     for (let i = 0; i < dustN; i++) {
       const t = 1 - Math.sqrt(Math.random());
-      const r = R * (1 - t) * Math.pow(Math.random(), 0.55) * 0.95;
+      const r = ringR(t) * Math.pow(Math.random(), 0.6) * 0.94;
       const th = Math.random() * TAU;
       const y = BASE + t * H + (Math.random() - 0.5) * 8;
       foliage.push(Object.assign(startPos(th), {
         r, th, y, t,
         delay: t * 1.05 + Math.random() * 0.55,
-        size: 4.5 + Math.random() * 4,
-        spr: Math.random() < 0.55 ? SPR.green2 : SPR.greenDeep,
-        alpha: 0.28 + Math.random() * 0.34,
+        size: 5 + Math.random() * 4.4,
+        spr: Math.random() < 0.45 ? SPR.green2 : Math.random() < 0.7 ? SPR.greenDeep : SPR.green1,
+        alpha: 0.32 + Math.random() * 0.36,
         tw: Math.random() * TAU,
         tws: 0.8 + Math.random() * 2.2,
       }));
     }
 
-    const ornN = small ? 64 : 120;
-    const ornNames = ['red', 'gold', 'blue', 'pink', 'white', 'orange', 'cyan', 'purple'];
+    const ornN = small ? 22 : 38;
     for (let i = 0; i < ornN; i++) {
-      const t = (i + 0.5) / ornN;
-      const th = i * 2.399963 + (Math.random() - 0.5) * 0.22;
-      const r = (R * Math.pow(1 - t, 1.05) + 5) * 1.02;
-      const y = BASE + t * H;
+      const t = ((i % tiers) + 0.5) / tiers;
+      const th = i * 2.399963 + (Math.random() - 0.5) * 0.2;
+      const r = ringR(t) * 1.04;
+      const y = BASE + H * t - 14;
       ornaments.push(Object.assign(startPos(th), {
         r, th, y, t,
         delay: t * 0.95 + Math.random() * 0.45,
-        size: 17 + Math.random() * 12,
-        spr: SPR[ornNames[i % ornNames.length]],
+        size: 24 + Math.random() * 14,
+        spr: SPR[ornNames[(i * 5 + 1) % ornNames.length]],
         phase: Math.random() * TAU,
       }));
     }
@@ -814,6 +836,29 @@
 
     for (const d of photoList) if (d.z2 < 0) drawPhotoItem(d);
     ctx.globalCompositeOperation = 'lighter';
+
+    {
+      // 树体柔光：给灯环补出绿色体积
+      const midY = BASE + H * 0.42;
+      const pfM = FOCAL / (FOCAL - midY * sinP);
+      const my = cy - midY * cosP * pfM * s;
+      const bw = R * 1.28 * s * pfM;
+      const bh = H * 0.72 * s * pfM;
+      ctx.save();
+      ctx.globalAlpha = smooth(0.4, 2.2, time);
+      ctx.translate(cx, my);
+      ctx.scale(1, bh / bw);
+      const bg = ctx.createRadialGradient(0, 0, 0, 0, 0, bw);
+      bg.addColorStop(0, 'rgba(70,235,165,0.32)');
+      bg.addColorStop(0.45, 'rgba(40,190,140,0.16)');
+      bg.addColorStop(0.78, 'rgba(28,140,120,0.05)');
+      bg.addColorStop(1, 'rgba(20,100,100,0)');
+      ctx.fillStyle = bg;
+      ctx.beginPath();
+      ctx.arc(0, 0, bw, 0, TAU);
+      ctx.fill();
+      ctx.restore();
+    }
 
     for (const p of foliage) {
       const raw = (time - INTRO_START - p.delay) / INTRO_DUR;
