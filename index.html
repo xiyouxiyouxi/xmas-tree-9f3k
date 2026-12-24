@@ -131,6 +131,14 @@
   .cam-state { display: flex; align-items: center; gap: 5px; margin-top: 2px; font-size: 10.5px; color: rgba(190, 206, 236, .78); }
   .cam-dot { width: 6px; height: 6px; border-radius: 50%; background: #7d8aa8; flex: none; transition: background .2s, box-shadow .2s; }
   .cam-pip.detected .cam-dot { background: #5dffb0; box-shadow: 0 0 8px #5dffb0; }
+  .cam-pip.detected { border-color: rgba(93, 255, 176, .78); box-shadow: 0 0 0 2px rgba(93, 255, 176, .42), 0 8px 26px rgba(0, 0, 0, .45), 0 0 24px rgba(93, 255, 176, .32); }
+  .cam-pip.detected .cam-state { color: #c3ffe2; }
+  .cam-pip.pulse { animation: pipPulse .55s ease-out; }
+  @keyframes pipPulse {
+    0% { transform: scale(1); }
+    30% { transform: scale(1.09); }
+    100% { transform: scale(1); }
+  }
   .toast {
     position: fixed; left: 50%; bottom: clamp(86px, 13vh, 130px);
     transform: translateX(-50%) translateY(8px);
@@ -506,16 +514,17 @@
       }
     }
 
-    const handCtrl = gesture.active && gesture.hasHand && time - gesture.lastSeen < 0.45;
+    const handCtrl = gesture.active && gesture.hasHand && time - gesture.lastSeen < 0.55;
     if (handCtrl && !ptr.down) {
-      gesture.gx += (gesture.tx - gesture.gx) * Math.min(1, dt * 9);
-      gesture.gy += (gesture.ty - gesture.gy) * Math.min(1, dt * 9);
+      gesture.gx += (gesture.tx - gesture.gx) * Math.min(1, dt * 14);
+      gesture.gy += (gesture.ty - gesture.gy) * Math.min(1, dt * 14);
       const hdx = gesture.gx - 0.5, hdy = gesture.gy - 0.5;
-      const off = Math.abs(hdx) < 0.05 ? 0 : hdx;
-      yaw += off * 3.6 * dt;
+      const adx = Math.abs(hdx);
+      const off = adx < 0.03 ? 0 : Math.sign(hdx) * Math.pow(adx - 0.03, 0.85) * 1.35;
+      yaw += off * 7.2 * dt;
       yawVel = 0;
-      const tp = clamp(hdy * 1.15, -0.36, 0.36);
-      pitch += (tp - pitch) * Math.min(1, dt * 2.8);
+      const tp = clamp(hdy * 2.1, -0.52, 0.52);
+      pitch += (tp - pitch) * Math.min(1, dt * 4.5);
     } else if (!ptr.down) {
       yawVel *= Math.exp(-dt * 2.1);
       yaw += (0.2 + yawVel) * dt;
@@ -991,6 +1000,28 @@
       ctx.drawImage(SPR.white, sx - sz / 2, sy - sz / 2, sz, sz);
     }
 
+    if (gesture.active && gesture.hasHand && time - gesture.lastSeen < 0.55) {
+      const hx = gesture.gx * w, hy = gesture.gy * h;
+      const peace = gesture.peacePrev;
+      const baseR = (w < 700 ? 34 : 48) * (peace ? 1.55 : 1);
+      const col = peace ? '255,196,120' : '150,220,255';
+      const gr = ctx.createRadialGradient(hx, hy, 0, hx, hy, baseR);
+      gr.addColorStop(0, 'rgba(' + col + ',0.58)');
+      gr.addColorStop(0.55, 'rgba(' + col + ',0.17)');
+      gr.addColorStop(1, 'rgba(' + col + ',0)');
+      ctx.globalAlpha = 0.9 + 0.1 * Math.sin(time * 6);
+      ctx.fillStyle = gr;
+      ctx.beginPath(); ctx.arc(hx, hy, baseR, 0, TAU); ctx.fill();
+      const ft = time - gesture.flash;
+      if (ft >= 0 && ft < 0.7) {
+        const k = ft / 0.7;
+        ctx.globalAlpha = (1 - k) * 0.85;
+        ctx.strokeStyle = 'rgba(255,210,130,' + (1 - k).toFixed(3) + ')';
+        ctx.lineWidth = 3 * (1 - k) + 0.6;
+        ctx.beginPath(); ctx.arc(hx, hy, 18 + k * 130, 0, TAU); ctx.stroke();
+      }
+    }
+
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
   }
@@ -1121,7 +1152,7 @@
   const gesture = {
     active: false, mode: 'off', stream: null, hands: null,
     tx: 0.5, ty: 0.5, gx: 0.5, gy: 0.5, hasHand: false, lastSeen: -99, cls: '',
-    peaceSince: 0, peacePrev: false, lastFire: -9,
+    peaceSince: 0, peacePrev: false, lastFire: -9, flash: -9,
     pumping: false, lastVideoT: -1, fbAcc: 0, fbPrev: null, fbFast: 0,
   };
   const MP_BASES = [
@@ -1137,7 +1168,7 @@
     const ext = (tip, pip) => {
       const dt = Math.hypot(lm[tip].x - w0.x, lm[tip].y - w0.y);
       const dp = Math.hypot(lm[pip].x - w0.x, lm[pip].y - w0.y);
-      return dt > dp * 1.12;
+      return dt > dp * 1.05;
     };
     return { index: ext(8, 6), middle: ext(12, 10), ring: ext(16, 14), pinky: ext(20, 18) };
   }
@@ -1155,23 +1186,39 @@
     return { x: x / 5, y: y / 5 };
   }
   function triggerGestureFirework() {
-    if (time - gesture.lastFire < 0.62) return;
+    if (time - gesture.lastFire < 0.5) return false;
     gesture.lastFire = time;
     launchFirework(w * (0.16 + 0.68 * clamp(gesture.gx, 0, 1)), h * (0.14 + 0.2 * Math.random()));
+    return true;
+  }
+  function handFoundFeedback() {
+    camPip.classList.remove('pulse');
+    void camPip.offsetWidth;
+    camPip.classList.add('pulse');
+    showToast('✋ 识别到手啦 · 跟着手移动旋转 · 比 ✌️ 放烟花', 2600);
+    try { if (navigator.vibrate) navigator.vibrate(25); } catch (_) {}
+  }
+  function fireFeedback(msg) {
+    gesture.flash = time;
+    showToast(msg, 1000);
+    try { if (navigator.vibrate) navigator.vibrate([12, 36, 22]); } catch (_) {}
   }
   function onHandLandmarks(lm) {
     const cls = classifyHand(lm);
     const pc = palmCenter(lm);
     gesture.tx = 1 - pc.x;
     gesture.ty = pc.y;
-    if (!gesture.hasHand) { gesture.gx = gesture.tx; gesture.gy = gesture.ty; }
+    if (!gesture.hasHand) {
+      gesture.gx = gesture.tx; gesture.gy = gesture.ty;
+      handFoundFeedback();
+    }
     gesture.hasHand = true;
     gesture.lastSeen = time;
     gesture.cls = cls;
     if (cls === 'peace') {
       if (!gesture.peacePrev) gesture.peaceSince = time;
       gesture.peacePrev = true;
-      if (time - gesture.peaceSince > 0.09) triggerGestureFirework();
+      if (time - gesture.peaceSince > 0.05 && triggerGestureFirework()) fireFeedback('✌️ 放烟花啦！');
     } else {
       gesture.peacePrev = false;
     }
@@ -1313,14 +1360,14 @@
     if (best) {
       gesture.tx = best.cx;
       gesture.ty = best.cy;
-      if (!gesture.hasHand) { gesture.gx = best.cx; gesture.gy = best.cy; }
+      if (!gesture.hasHand) { gesture.gx = best.cx; gesture.gy = best.cy; handFoundFeedback(); }
       gesture.hasHand = true;
       gesture.lastSeen = time;
       const prev = gesture.fbPrev;
       if (prev) {
         const d = Math.hypot(best.cx - prev.x, best.cy - prev.y);
-        if (d > 0.055) gesture.fbFast++; else gesture.fbFast = Math.max(0, gesture.fbFast - 1);
-        if (gesture.fbFast >= 2) { triggerGestureFirework(); gesture.fbFast = 0; }
+        if (d > 0.04) gesture.fbFast++; else gesture.fbFast = Math.max(0, gesture.fbFast - 1);
+        if (gesture.fbFast >= 2) { gesture.fbFast = 0; if (triggerGestureFirework()) fireFeedback('✋ 挥手放烟花啦！'); }
       }
       gesture.fbPrev = { x: best.cx, y: best.cy };
     } else {
