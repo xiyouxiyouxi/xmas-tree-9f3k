@@ -317,19 +317,19 @@
 
     // 树上装饰：彩球 + 暖色小灯，按圆柱坐标绕树轴排布（yaw 旋转，背面自动隐藏）
     const ornNames = ['red', 'gold', 'blue', 'pink', 'orange', 'cyan', 'purple', 'red', 'gold', 'pink', 'blue', 'white'];
-    const ballN = small ? 22 : 32;
+    const ballN = small ? 36 : 56;
     for (let i = 0; i < ballN; i++) {
       const t = 0.08 + Math.pow((i + 0.5) / ballN, 0.9) * 0.76;
       ornaments.push({
         kind: 'ball', t,
         th: i * 2.399963 + (Math.random() - 0.5) * 0.3,
-        size: (1 - 0.32 * t) * (16 + Math.random() * 9),
+        size: (1 - 0.32 * t) * (14 + Math.random() * 10),
         color: ornNames[i % ornNames.length],
         ph: Math.random() * TAU,
         delay: 0.85 + Math.random() * 0.9,
       });
     }
-    const lightN = small ? 46 : 78;
+    const lightN = small ? 78 : 128;
     for (let i = 0; i < lightN; i++) {
       const t = 0.05 + ((i + Math.random() * 0.6) / lightN) * 0.84;
       ornaments.push({
@@ -339,6 +339,18 @@
         color: i % 3 === 0 ? 'warm' : i % 3 === 1 ? 'gold' : 'white',
         ph: Math.random() * TAU,
         delay: 0.75 + Math.random() * 1.0,
+      });
+    }
+    const sparkN = small ? 24 : 40;
+    for (let i = 0; i < sparkN; i++) {
+      const t = 0.06 + Math.random() * 0.84;
+      ornaments.push({
+        kind: 'spark', t,
+        th: t * 5.6 * TAU + (Math.random() - 0.5) * 0.9,
+        size: 9 + Math.random() * 7,
+        color: 'white',
+        ph: Math.random() * TAU,
+        delay: 0.9 + Math.random() * 1.1,
       });
     }
 
@@ -709,8 +721,8 @@
     ctx.globalCompositeOperation = 'source-over';
     ctx.globalAlpha = 1;
 
-    const s = Math.min((h * 0.62) / 600, (w * 0.74) / 380);
-    const cx = w * 0.5, cy = h * 0.565;
+    const s = Math.min((h * 0.66) / 600, (w * 0.8) / 380);
+    const cx = w * 0.5, cy = h * (w < 700 ? 0.6 : 0.59);
     const cosY = Math.cos(yaw), sinY = Math.sin(yaw);
     const cosP = Math.cos(pitch), sinP = Math.sin(pitch);
     const baseY = cy + 250 * s;
@@ -977,22 +989,58 @@
       ctx.quadraticCurveTo(cx - W * 0.52, yT + Ht * 0.72, cx, yT);
       ctx.closePath();
       const g = ctx.createLinearGradient(cx - W, yT, cx + W * 0.4, yB);
-      g.addColorStop(0, '#3aa569');
+      g.addColorStop(0, '#46b476');
       g.addColorStop(0.45, '#218650');
       g.addColorStop(1, '#11593a');
       ctx.fillStyle = g;
       ctx.fill();
-      // 左侧亮面
+
+      // ---- 体积光影（裁剪在当前枝层内） ----
       ctx.save();
-      ctx.globalAlpha *= 0.32;
+      ctx.clip();
+      // 左上受光面
+      const hg = ctx.createRadialGradient(cx - W * 0.34, yT + Ht * 0.34, 3 * s, cx - W * 0.18, yT + Ht * 0.42, W * 1.25);
+      hg.addColorStop(0, 'rgba(165,255,205,0.42)');
+      hg.addColorStop(0.45, 'rgba(120,235,175,0.14)');
+      hg.addColorStop(1, 'rgba(120,235,175,0)');
+      ctx.fillStyle = hg;
+      ctx.fillRect(cx - W - 4, yT - 6 * s, 2 * W + 8, yB - yT + 40 * s);
+      // 右侧背光暗部
+      const rg = ctx.createLinearGradient(cx, 0, cx + W, 0);
+      rg.addColorStop(0, 'rgba(4,36,24,0)');
+      rg.addColorStop(0.55, 'rgba(4,36,24,0.26)');
+      rg.addColorStop(1, 'rgba(3,28,18,0.52)');
+      ctx.fillStyle = rg;
+      ctx.fillRect(cx - W - 4, yT - 6 * s, 2 * W + 8, yB - yT + 40 * s);
+      // 下缘收暗
+      const dg = ctx.createLinearGradient(0, yB - Ht * 0.36, 0, yB + 22 * s);
+      dg.addColorStop(0, 'rgba(4,36,24,0)');
+      dg.addColorStop(1, 'rgba(3,28,18,0.46)');
+      ctx.fillStyle = dg;
+      ctx.fillRect(cx - W - 4, yT - 6 * s, 2 * W + 8, yB - yT + 40 * s);
+      // 左侧受光坡面
+      ctx.globalAlpha *= 0.26;
       ctx.beginPath();
-      ctx.moveTo(cx, yT + Ht * 0.14);
-      ctx.quadraticCurveTo(cx - W * 0.34, yT + Ht * 0.56, cx - W * 0.66, yB - 8 * s);
-      ctx.quadraticCurveTo(cx - W * 0.3, yB - 28 * s, cx + W * 0.08, yT + Ht * 0.55);
+      ctx.moveTo(cx, yT + Ht * 0.12);
+      ctx.quadraticCurveTo(cx - W * 0.32, yT + Ht * 0.54, cx - W * 0.6, yB - 10 * s);
+      ctx.quadraticCurveTo(cx - W * 0.28, yB - 30 * s, cx + W * 0.06, yT + Ht * 0.55);
       ctx.closePath();
-      ctx.fillStyle = '#66d396';
+      ctx.fillStyle = '#8ff0b8';
       ctx.fill();
       ctx.restore();
+
+      // 投影落到下一层
+      ctx.save();
+      ctx.beginPath();
+      ctx.ellipse(cx, yB + 10 * s, W * 0.99, 26 * s, 0, 0, Math.PI);
+      const shg = ctx.createLinearGradient(0, yB - 4 * s, 0, yB + 32 * s);
+      shg.addColorStop(0, 'rgba(3,26,18,0.5)');
+      shg.addColorStop(0.6, 'rgba(3,26,18,0.22)');
+      shg.addColorStop(1, 'rgba(3,26,18,0)');
+      ctx.fillStyle = shg;
+      ctx.fill();
+      ctx.restore();
+
       // 顶部积雪
       const capY = yT + Ht * 0.46;
       ctx.beginPath();
@@ -1008,6 +1056,25 @@
       sg.addColorStop(1, '#d3e5ff');
       ctx.fillStyle = sg;
       ctx.fill();
+      // 雪面右暗左亮
+      ctx.save();
+      ctx.clip();
+      const sr = ctx.createLinearGradient(cx - W * 0.3, 0, cx + W * 0.5, 0);
+      sr.addColorStop(0, 'rgba(255,255,255,0)');
+      sr.addColorStop(0.5, 'rgba(150,180,230,0.18)');
+      sr.addColorStop(1, 'rgba(130,165,220,0.42)');
+      ctx.fillStyle = sr;
+      ctx.fillRect(cx - W, yT - 6 * s, 2 * W, Ht);
+      ctx.restore();
+      // 积雪下沿柔和阴影
+      ctx.strokeStyle = 'rgba(120,155,205,0.45)';
+      ctx.lineWidth = Math.max(1, 2.4 * s);
+      ctx.beginPath();
+      ctx.moveTo(cx + W * 0.46, capY);
+      ctx.quadraticCurveTo(cx + W * 0.32, capY + 14 * s, cx + W * 0.17, capY - 4 * s);
+      ctx.quadraticCurveTo(cx + W * 0.04, capY + 12 * s, cx - W * 0.1, capY - 6 * s);
+      ctx.quadraticCurveTo(cx - W * 0.26, capY + 13 * s, cx - W * 0.46, capY);
+      ctx.stroke();
       // 枝尖积雪
       ctx.fillStyle = 'rgba(255,255,255,0.88)';
       for (const fx of [-0.7, -0.12, 0.4, 0.82]) {
@@ -1036,7 +1103,15 @@
       list.sort((a, b) => a.z - b.z);
       for (const d of list) {
         const o = d.o;
-        if (o.kind === 'light') {
+        if (o.kind === 'spark') {
+          const tw = Math.pow(0.5 + 0.5 * Math.sin(time * 2.8 + o.ph), 2);
+          ctx.globalCompositeOperation = 'lighter';
+          ctx.globalAlpha = (0.15 + 0.75 * tw) * (0.35 + 0.65 * d.z);
+          const ss = d.sz * (0.7 + 0.7 * tw);
+          ctx.drawImage(SPR.white, d.px - ss / 2, d.py - ss / 2, ss, ss);
+          ctx.globalCompositeOperation = 'source-over';
+          ctx.globalAlpha = 1;
+        } else if (o.kind === 'light') {
           const tw = 0.55 + 0.45 * Math.sin(time * 3.4 + o.ph);
           ctx.globalCompositeOperation = 'lighter';
           ctx.globalAlpha = (0.35 + 0.55 * tw) * Math.min(1, 0.35 + d.z);
@@ -1057,6 +1132,11 @@
           ctx.globalAlpha = 1;
           const rr = d.sz * 0.58;
           const col = BALL_COLORS[o.color] || BALL_COLORS.gold;
+          // 彩球落在树上的投影
+          ctx.fillStyle = 'rgba(3,28,18,0.3)';
+          ctx.beginPath();
+          ctx.ellipse(d.px + rr * 0.36, d.py + rr * 0.5, rr * 1.0, rr * 0.8, 0, 0, TAU);
+          ctx.fill();
           const bg = ctx.createRadialGradient(d.px - rr * 0.35, d.py - rr * 0.38, rr * 0.08, d.px, d.py, rr);
           bg.addColorStop(0, col[1]);
           bg.addColorStop(0.55, col[0]);
@@ -1065,7 +1145,19 @@
           ctx.beginPath();
           ctx.arc(d.px, d.py, rr, 0, TAU);
           ctx.fill();
-          ctx.fillStyle = 'rgba(255,255,255,0.78)';
+          // 底部反光
+          ctx.fillStyle = 'rgba(255,255,255,0.16)';
+          ctx.beginPath();
+          ctx.ellipse(d.px + rr * 0.22, d.py + rr * 0.42, rr * 0.46, rr * 0.26, -0.4, 0, TAU);
+          ctx.fill();
+          // 边缘暗线
+          ctx.strokeStyle = 'rgba(10,20,30,0.22)';
+          ctx.lineWidth = Math.max(1, rr * 0.08);
+          ctx.beginPath();
+          ctx.arc(d.px, d.py, rr - ctx.lineWidth / 2, 0, TAU);
+          ctx.stroke();
+          // 高光
+          ctx.fillStyle = 'rgba(255,255,255,0.82)';
           ctx.beginPath();
           ctx.arc(d.px - rr * 0.32, d.py - rr * 0.36, rr * 0.2, 0, TAU);
           ctx.fill();
@@ -1094,7 +1186,7 @@
       ctx.save();
       ctx.translate(sx, sy);
       const L = 104 * k, rw = Math.max(1, 2.2 * s);
-      const Lu = L * 0.5, Ld = L * 0.95, Ls = L * 0.8;
+      const Lu = L * 0.4, Ld = L * 0.95, Ls = L * 0.8;
       ctx.fillStyle = 'rgba(255,238,180,0.88)';
       ctx.beginPath();
       ctx.moveTo(-Ls, 0); ctx.lineTo(0, -rw); ctx.lineTo(Ls, 0); ctx.lineTo(0, rw); ctx.closePath();
@@ -1155,7 +1247,7 @@
       // 树底阴影
       ctx.fillStyle = 'rgba(40,72,128,0.22)';
       ctx.beginPath();
-      ctx.ellipse(cx, baseY + 20 * s, 196 * s, 24 * s, 0, 0, TAU);
+      ctx.ellipse(cx, baseY + 20 * s, 210 * s, 26 * s, 0, 0, TAU);
       ctx.fill();
       // 树干
       const trunkW = 30 * s, trunkH = 46 * s;
