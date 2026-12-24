@@ -105,6 +105,7 @@
   .music-btn { bottom: clamp(16px, 2.4vh, 28px); }
   .cam-btn { bottom: calc(clamp(16px, 2.4vh, 28px) + 56px); }
   .cam-btn svg { display: block; }
+  .scatter-btn { bottom: calc(clamp(16px, 2.4vh, 28px) + 112px); font-size: 17px; font-weight: 600; }
   .round-btn.playing::after, .round-btn.on::after {
     content: ""; position: absolute; inset: -6px; border-radius: 50%;
     border: 1px solid rgba(255, 210, 120, .55);
@@ -160,11 +161,12 @@
     <h1 class="hero-title"><span class="grad">圣诞快乐</span></h1>
     <p class="hero-sub"></p>
   </div>
-  <div class="hint">拖动旋转 · 点击放烟花 · 右下角有音乐和手势</div>
+  <div class="hint">拖动旋转 · 点击烟花 · ✊或「散」散开/聚拢</div>
   <button class="round-btn music-btn" id="musicBtn" type="button" aria-label="背景音乐" aria-pressed="false">♪</button>
   <button class="round-btn cam-btn" id="camBtn" type="button" aria-label="摄像头手势控制" aria-pressed="false">
     <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7.6" width="18" height="11.2" rx="2.8"/><path d="M8.2 7.6l1.4-2.2h4.8l1.4 2.2"/><circle cx="12" cy="13.2" r="3.1"/></svg>
   </button>
+  <button class="round-btn scatter-btn" id="scatterBtn" type="button" aria-label="散开圣诞树" aria-pressed="false">散</button>
   <div class="cam-pip" id="camPip" hidden>
     <video id="camVideo" muted playsinline autoplay></video>
     <div class="cam-tips">
@@ -197,6 +199,7 @@
   const auroraCv = document.getElementById('aurora');
   const actx = auroraCv.getContext('2d');
   const musicBtn = document.getElementById('musicBtn');
+  const scatterBtn = document.getElementById('scatterBtn');
 
   const TAU = Math.PI * 2;
   const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -268,6 +271,7 @@
   // ---------- scene data ----------
   const ornaments = [], stars = [], snow = [], gifts = [];
   const TIERS = 6, TURNS = 6.0;
+  const scatter = { target: 0, mix: 0 };
   const BALL_COLORS = {
     red: ['#ff4d6a', '#ffc2cc', '#b3123a'],
     gold: ['#ffc94d', '#fff1b8', '#d98a1a'],
@@ -340,6 +344,18 @@
         tw: 1.6 + Math.random() * 2.4,
         delay: 0.3 + Math.random() * 0.6,
       });
+    }
+
+    // 散开星云：每颗粒子自有轨道角/半径/旋向；p 为散开进度（resize 重建时保持当前状态）
+    for (const o of ornaments) {
+      o.sd = Math.random();
+      o.ca = Math.random() * TAU;
+      o.cr = 0.16 + 0.84 * Math.sqrt(Math.random());
+      o.cdir = Math.random() < 0.5 ? -1 : 1;
+      o.csp = 0.06 + Math.random() * 0.1;
+      o.cb = Math.random() * TAU;
+      o.gate = 0;
+      o.p = scatter.target;
     }
 
     // 树下礼物盒：绕树底一圈，随 yaw 转到前后
@@ -462,9 +478,22 @@
     flashes.push({ x, y, life: 0.32, maxLife: 0.32, size: rand(130, 190), spr: SPR[c1] });
   }
 
+  function toggleScatter() {
+    scatter.target = scatter.target ? 0 : 1;
+    for (const o of ornaments) o.gate = time + o.t * 0.45 + o.sd * 0.35;
+    scatterBtn.classList.toggle('on', !!scatter.target);
+    scatterBtn.textContent = scatter.target ? '聚' : '散';
+    scatterBtn.setAttribute('aria-pressed', String(!!scatter.target));
+    scatterBtn.setAttribute('aria-label', scatter.target ? '聚拢圣诞树' : '散开圣诞树');
+  }
+
   function update(dt) {
     time += dt;
     beatPulse *= Math.exp(-dt * 5.5);
+    scatter.mix += (scatter.target - scatter.mix) * Math.min(1, dt * 3);
+    for (const o of ornaments) {
+      if (time >= o.gate) o.p += (scatter.target - o.p) * Math.min(1, dt * 3.4);
+    }
     if (playing && audio) {
       const ct = audio.ac.currentTime;
       while (pulseEvents.length && ct >= pulseEvents[0]) {
@@ -493,7 +522,7 @@
 
     if (gesture.active && gesture.mode !== 'loading' && gesture.mode !== 'off') {
       const seen = gesture.hasHand && time - gesture.lastSeen < 0.6;
-      if (gesture.mode === 'mp') setCamStatus(seen ? (gesture.peacePrev ? '✌️ 放烟花啦' : '已识别到手 · 移动旋转') : '把手举到镜头前', seen);
+      if (gesture.mode === 'mp') setCamStatus(seen ? (gesture.peacePrev ? '✌️ 放烟花啦' : gesture.fistPrev ? '✊ 散开/聚拢' : '已识别到手 · 移动旋转') : '把手举到镜头前', seen);
       else setCamStatus(seen ? '已识别到手 · 快速挥手' : '把手放在镜头前', seen);
     }
 
@@ -805,6 +834,7 @@
     // ---- 金色粒子圣诞树（金粉锥体 + 螺旋彩带 + 呼吸律动 + 顶星） ----
     const drawParticles = (br) => {
       const R0 = 158 * s;
+      const ccy = baseY - treeH * 0.45, crx = w * 0.44, cry = h * 0.3;
       for (const o of ornaments) {
         const app = smooth(o.delay, o.delay + 0.6, time);
         if (app < 0.02) continue;
@@ -821,25 +851,37 @@
         const wave = 0.5 + 0.5 * Math.sin(time * 1.35 - o.t * 3.0);
         const bb = 0.35 * br + 0.65 * wave;
         const taper = (0.6 + 0.4 * (1 - o.t)) * (0.55 + 0.45 * app);
+        // 散开：树形坐标 → 星云轨道坐标，中途带一点外爆过冲
+        const p = o.p;
+        let X = px, Y = py;
+        if (p > 0.001) {
+          const ang = o.ca + time * o.csp * o.cdir + yaw * 0.55;
+          const qx = cx + Math.cos(ang) * o.cr * crx;
+          const qy = ccy + Math.sin(ang) * o.cr * cry + Math.sin(time * 0.7 + o.cb) * 10 * s;
+          const e = p * p * (3 - 2 * p) * (1 + 0.18 * Math.sin(p * Math.PI));
+          X = px + (qx - px) * e;
+          Y = py + (qy - py) * e;
+        }
+        const kze = kz + (0.72 - kz) * p;
         if (o.kind === 'ribbon') {
           const tw = 0.62 + 0.38 * Math.sin(time * o.tw + o.ph);
-          const al = Math.min(1, tw * (0.35 + 0.65 * kz) * app * (0.82 + 0.38 * bb));
+          const al = Math.min(1, tw * (0.35 + 0.65 * kze) * app * (0.82 + 0.38 * bb));
           ctx.globalAlpha = al;
-          const sz = o.size * s * (0.65 + 0.35 * kz) * taper * (1 + 0.14 * br) * 2.6;
-          ctx.drawImage(SPR[o.color], px - sz / 2, py - sz / 2, sz, sz);
+          const sz = o.size * s * (0.65 + 0.35 * kze) * taper * (1 + 0.14 * br) * (1 + 0.15 * p) * 2.6;
+          ctx.drawImage(SPR[o.color], X - sz / 2, Y - sz / 2, sz, sz);
           const cs = sz * 0.2;
           ctx.globalAlpha = Math.min(1, al * 1.15);
-          ctx.drawImage(SPR.white, px - cs / 2, py - cs / 2, cs, cs);
+          ctx.drawImage(SPR.white, X - cs / 2, Y - cs / 2, cs, cs);
         } else if (o.kind === 'spark') {
           const tw = Math.pow(0.5 + 0.5 * Math.sin(time * o.tw + o.ph), 2);
-          ctx.globalAlpha = Math.min(1, (0.14 + 0.7 * tw) * (0.35 + 0.65 * kz) * app * (0.72 + 0.5 * bb));
-          const sz = o.size * s * (0.7 + 0.65 * tw) * (0.55 + 0.45 * kz) * taper * 1.5;
-          ctx.drawImage(SPR[o.color], px - sz / 2, py - sz / 2, sz, sz);
+          ctx.globalAlpha = Math.min(1, (0.14 + 0.7 * tw) * (0.35 + 0.65 * kze) * app * (0.72 + 0.5 * bb));
+          const sz = o.size * s * (0.7 + 0.65 * tw) * (0.55 + 0.45 * kze) * taper * (1 + 0.4 * p) * 1.5;
+          ctx.drawImage(SPR[o.color], X - sz / 2, Y - sz / 2, sz, sz);
         } else {
           const tw = 0.5 + 0.5 * Math.sin(time * o.tw + o.ph);
-          ctx.globalAlpha = Math.min(1, (0.26 + 0.34 * tw) * (0.3 + 0.7 * kz) * app * (0.74 + 0.5 * bb));
-          const sz = o.size * s * (0.6 + 0.4 * kz) * taper * (1 + 0.18 * br) * 2.15;
-          ctx.drawImage(SPR[o.color], px - sz / 2, py - sz / 2, sz, sz);
+          ctx.globalAlpha = Math.min(1, (0.26 + 0.34 * tw) * (0.3 + 0.7 * kze) * app * (0.74 + 0.5 * bb) * (1 + 0.3 * p * tw));
+          const sz = o.size * s * (0.6 + 0.4 * kze) * taper * (1 + 0.18 * br) * (1 + 0.4 * p) * 2.15;
+          ctx.drawImage(SPR[o.color], X - sz / 2, Y - sz / 2, sz, sz);
         }
       }
       ctx.globalCompositeOperation = 'source-over';
@@ -849,10 +891,12 @@
     const drawTopStar = () => {
       const starPop = smooth(0.85, 1.5, time);
       if (starPop < 0.01) return;
-      const sx = cx, sy = topY - 18 * s;
+      const sf = 1 - scatter.mix;
+      if (sf < 0.02) return;
+      const sx = cx, sy = topY - 18 * s - 90 * s * scatter.mix;
       const brS = 0.5 + 0.5 * Math.sin(time * 1.35);
       const pulse = 1 + 0.05 * Math.sin(time * 2.6) + 0.09 * brS + beatPulse * 0.25;
-      const k = s * starPop * pulse;
+      const k = s * starPop * pulse * sf;
 
       ctx.globalCompositeOperation = 'lighter';
       ctx.globalAlpha = 0.8;
@@ -942,7 +986,7 @@
 
       // 树底阴影
       ctx.globalCompositeOperation = 'source-over';
-      ctx.globalAlpha = treePop;
+      ctx.globalAlpha = treePop * (1 - scatter.mix * 0.9);
       ctx.fillStyle = 'rgba(40,72,128,0.22)';
       ctx.beginPath();
       ctx.ellipse(cx, baseY + 20 * s, 210 * s, 26 * s, 0, 0, TAU);
@@ -952,10 +996,11 @@
       ctx.globalCompositeOperation = 'lighter';
       ctx.globalAlpha = 1;
       const gy0 = baseY - treeH * 0.42;
-      const gx = 252 * s * (0.9 + 0.14 * br * treePop);
+      const gf = 1 - scatter.mix * 0.85;
+      const gx = 252 * s * (0.9 + 0.14 * br * treePop) * (1 + 0.3 * scatter.mix);
       const gg = ctx.createRadialGradient(cx, gy0, 0, cx, gy0, gx);
-      gg.addColorStop(0, 'rgba(255,180,80,' + ((0.06 + 0.13 * br) * treePop).toFixed(3) + ')');
-      gg.addColorStop(0.5, 'rgba(240,150,60,' + ((0.025 + 0.06 * br) * treePop).toFixed(3) + ')');
+      gg.addColorStop(0, 'rgba(255,180,80,' + ((0.06 + 0.13 * br) * treePop * gf).toFixed(3) + ')');
+      gg.addColorStop(0.5, 'rgba(240,150,60,' + ((0.025 + 0.06 * br) * treePop * gf).toFixed(3) + ')');
       gg.addColorStop(1, 'rgba(240,150,60,0)');
       ctx.fillStyle = gg;
       ctx.beginPath();
@@ -1135,6 +1180,8 @@
     }
   });
 
+  scatterBtn.addEventListener('click', () => toggleScatter());
+
   // ---------- camera hand gestures ----------
   const camBtn = document.getElementById('camBtn');
   const camPip = document.getElementById('camPip');
@@ -1158,6 +1205,7 @@
     active: false, mode: 'off', stream: null, hands: null,
     tx: 0.5, ty: 0.5, gx: 0.5, gy: 0.5, hasHand: false, lastSeen: -99, cls: '',
     peaceSince: 0, peacePrev: false, lastFire: -9, flash: -9,
+    fistSince: 0, fistPrev: false, lastScatter: -9,
     pumping: false, lastVideoT: -1, fbAcc: 0, fbPrev: null, fbFast: 0,
   };
   const MP_BASES = [
@@ -1165,8 +1213,8 @@
     'https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/',
     'https://unpkg.com/@mediapipe/hands@0.4.1675469240/',
   ];
-  const GESTURE_TIPS_MP = '手掌<b>左右/上下移动</b>旋转圣诞树 · <b>比耶 ✌️</b> 放烟花';
-  const GESTURE_TIPS_FB = '手在镜头前<b>移动</b>旋转圣诞树 · <b>快速挥手</b>放烟花';
+  const GESTURE_TIPS_MP = '手掌<b>移动</b>旋转 · <b>比耶 ✌️</b> 烟花 · <b>握拳 ✊</b> 散开/聚拢';
+  const GESTURE_TIPS_FB = '手在镜头前<b>移动</b>旋转圣诞树 · <b>快速挥手</b>放烟花 · <b>「散」按钮</b>散开/聚拢';
 
   function fingerState(lm) {
     const w0 = lm[0];
@@ -1200,7 +1248,7 @@
     camPip.classList.remove('pulse');
     void camPip.offsetWidth;
     camPip.classList.add('pulse');
-    showToast('✋ 识别到手啦 · 跟着手移动旋转 · 比 ✌️ 放烟花', 2600);
+    showToast('✋ 识别到手啦 · 移动旋转 · ✌️ 烟花 · ✊ 散开/聚拢', 2600);
     try { if (navigator.vibrate) navigator.vibrate(25); } catch (_) {}
   }
   function fireFeedback(msg) {
@@ -1227,10 +1275,22 @@
     } else {
       gesture.peacePrev = false;
     }
+    if (cls === 'fist') {
+      if (!gesture.fistPrev) gesture.fistSince = time;
+      gesture.fistPrev = true;
+      if (time - gesture.fistSince > 0.12 && time - gesture.lastScatter > 1.2) {
+        gesture.lastScatter = time;
+        toggleScatter();
+        fireFeedback(scatter.target ? '✊ 散开啦 · 再握拳聚拢' : '✊ 聚拢啦 · 圣诞树回来咯');
+      }
+    } else {
+      gesture.fistPrev = false;
+    }
   }
   function onHandLost() {
     gesture.hasHand = false;
     gesture.peacePrev = false;
+    gesture.fistPrev = false;
   }
 
   function loadScriptOnce(src, timeoutMs) {
@@ -1465,8 +1525,8 @@
 
   window.__xmas = {
     classifyHand, fingerState, palmCenter, gesture, launchFirework,
-    skinBlob, fallbackAnalyze, startCamera, stopCamera, onHandLandmarks,
-    get state() { return { yaw, pitch, time, rockets: rockets.length, sparks: sparks.length, playing }; },
+    skinBlob, fallbackAnalyze, startCamera, stopCamera, onHandLandmarks, toggleScatter,
+    get state() { return { yaw, pitch, time, rockets: rockets.length, sparks: sparks.length, playing, scatter: scatter.mix, scatterTarget: scatter.target }; },
   };
 
   resize();
